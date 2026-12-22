@@ -31,7 +31,9 @@ jobs:
           persist-credentials: false
 
       - name: Show some paths
-        run: .\check.ps1 C:\Windows, C:\Windows\explorer.exe, shell:MyComputerFolder, shell:PicturesLibrary, shell:ControlPanelFolder, '\\wsl$\Ubuntu', '\\wsl.localhost' | Format-List
+        run: |
+          .\check.ps1 C:\Windows, shell:PicturesLibrary | Where-Object Attributes -notcontains FILESYSTEM | Format-Table
+          .\check.ps1 C:\Windows, C:\Windows\explorer.exe, shell:MyComputerFolder, shell:PicturesLibrary, shell:ControlPanelFolder, '\\wsl$\Ubuntu', '\\wsl.localhost' | Format-List
 
       - name: Test
         run: |
