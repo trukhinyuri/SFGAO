@@ -9,8 +9,8 @@ a file dialog, a drag and drop or a Shell extension treats a place differently.
 ```powershell
 PS> .\check.ps1 C:\Windows, shell:PicturesLibrary | Where-Object Attributes -notcontains FILESYSTEM
 
-Path                  Value      Attributes                               Error
-----                  -----      ----------                               -----
+Path                  Value      Attributes                              Error
+----                  -----      ----------                              -----
 shell:PicturesLibrary 0xB080007D {CANCOPY, CANLINK, STORAGE, CANRENAME…}
 ```
 
