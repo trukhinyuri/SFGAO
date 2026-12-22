@@ -1,0 +1,40 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+        shell: [powershell, pwsh]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Show some paths
+        run: .\check.ps1 C:\Windows, C:\Windows\explorer.exe, shell:MyComputerFolder, shell:PicturesLibrary, shell:ControlPanelFolder, '\\wsl$\Ubuntu', '\\wsl.localhost' | Format-List
+
+      - name: Test
+        run: |
+          if (-not (Get-Module Pester -ListAvailable | Where-Object Version -ge 5.0)) { Install-Module Pester -Scope CurrentUser -Force -SkipPublisherCheck }
+          Import-Module Pester -MinimumVersion 5.0
+          Invoke-Pester -CI
