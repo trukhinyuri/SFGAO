@@ -1,76 +1,59 @@
-# check.ps1
+# How the Windows Shell sees a path
 
-A PowerShell script to analyze how Windows **Shell** interprets various paths (local directories, `\\wsl$`, `shell:` URIs, etc.) by retrieving **Shell attributes** (`SFGAO_*`) via the Win32 API. It helps explain why some locations appear in folder picker dialogs (`FOS_PICKFOLDERS`) but not in regular file open/save dialogs.
+[![test](https://github.com/trukhinyuri/SFGAO/actions/workflows/test.yml/badge.svg)](https://github.com/trukhinyuri/SFGAO/actions/workflows/test.yml)
 
----
+`check.ps1` shows the [SFGAO attributes](https://learn.microsoft.com/windows/win32/shell/sfgao)
+of a file, a folder, a network path or a virtual folder. Use it to find out why
+a file dialog, a drag and drop or a Shell extension treats a place differently.
 
-## Table of Contents
+```powershell
+PS> .\check.ps1 C:\Windows, shell:PicturesLibrary | Where-Object Attributes -notcontains FILESYSTEM
 
-- [Overview](#overview)
-- [Features](#features)
-- [How It Works](#how-it-works)
-- [Why `SFGAO_FILESYSTEM` Matters](#why-sfgao_filesystem-matters)
-- [Requirements](#requirements)
-- [Usage](#usage)
+Path                  Value      Attributes                               Error
+----                  -----      ----------                               -----
+shell:PicturesLibrary 0xB080007D {CANCOPY, CANLINK, STORAGE, CANRENAME…}
+```
 
----
-
-## Overview
-
-In Windows, the **Shell** can treat different paths in different ways—some are recognized as “real” file system objects, others as “virtual” or “namespace” extensions. This **check.ps1** script uses low-level Shell APIs (in particular, `SHParseDisplayName`) to parse a user-supplied path and report back critical **SFGAO** flags.
-
-These flags determine whether a path is considered:
-- A *true* filesystem object (`SFGAO_FILESYSTEM`),
-- A file system *ancestor* (`SFGAO_FILESYSANCESTOR`),
-- A *folder-like* container (`SFGAO_FOLDER`),
-- Or something else entirely.
-
-**Key Insight**:  
-- A location **without** `SFGAO_FILESYSTEM` but **with** `SFGAO_FILESYSANCESTOR` often **does appear** in a **folder picker** dialog but is **hidden** from classic file open/save dialogs, since the latter may require a full Win32 filesystem path.
-
----
-
-## Features
-
-- **Retrieves Shell attributes** (`SFGAO_*`) for a specified path using `SHParseDisplayName`.
-- **Highlights** the difference between true filesystem objects (`SFGAO_FILESYSTEM`) and “virtual” or “namespace-only” folders (`SFGAO_FILESYSANCESTOR`).
-- **Explains** why certain paths (e.g., `\\wsl$`, libraries like `shell:PicturesLibrary`, or network shares) behave differently in Windows UI.
-- **Interactive**: prompts for a path, then shows the parsed attributes.
-
----
-
-## How It Works
-
-1. **User inputs a path** in PowerShell (e.g., `\\wsl$\Ubuntu`, `C:\Windows`, `shell:PicturesLibrary`, etc.).
-2. The script **calls** `SHParseDisplayName` to parse the path into a PIDL (Pointer to an Item ID List).
-3. Windows Shell **returns** flags (`SFGAO_*`) describing the item (is it a real FS object? is it an ancestor? a folder?).
-4. The script **displays** these flags, clarifying how the Shell classifies that location.
-
----
-
-## Why `SFGAO_FILESYSTEM` Matters
-
-- **`SFGAO_FILESYSTEM`** indicates the path is part of the real file system in the Shell’s view.
-- **`SFGAO_FILESYSANCESTOR`** means the path can **lead to** real file-system objects but isn’t itself a classic Win32 filesystem path.
-- **`FOS_PICKFOLDERS`** (the folder picker dialog flag) often **shows** items with `SFGAO_FILESYSANCESTOR`, even without `SFGAO_FILESYSTEM`.
-  - This is why WSL (`\\wsl$`) or `shell:PicturesLibrary` might appear in folder dialogs but remain hidden in a standard file open/save dialog.
-
----
-
-## Requirements
-
-- **Windows 10/11** with standard Shell components  
-  (On Windows Server Core or minimal installations, the necessary Shell functionality may be absent or limited.)
-- **PowerShell 5.1+** or later.
-- Sufficient **permissions** to run scripts (`Set-ExecutionPolicy`) or a signed script.
-
----
+It needs Windows 10 or 11 and nothing else. It works in Windows PowerShell 5.1
+and PowerShell 7, on x64 and ARM64.
 
 ## Usage
 
-1. **Clone** or download this repository.
-2. Open a **PowerShell** session.
-3. Navigate to the folder containing `check.ps1`.
-4. **Run** the script:
-   ```powershell
-   .\check.ps1
+```powershell
+.\check.ps1 '\\wsl$\Ubuntu'                          # one path
+.\check.ps1 shell:Downloads, shell:MyComputerFolder  # several
+Get-ChildItem C:\ | .\check.ps1                      # from the pipeline
+(.\check.ps1 shell:Downloads).Attributes             # all names, one per line
+```
+
+Each result has the `Path`, the raw `Value`, the names in `Attributes`, and an
+`Error` when the Shell cannot parse the path, for example
+`0x80070002 The system cannot find the file specified.`
+
+If Windows refuses to run the script, start it with
+`powershell -ExecutionPolicy Bypass -File .\check.ps1 C:\Windows`.
+
+## Three attributes that matter for file dialogs
+
+| Path | `FOLDER` | `FILESYSANCESTOR` | `FILESYSTEM` |
+|---|:-:|:-:|:-:|
+| `C:\Windows` | ✓ | ✓ | ✓ |
+| `\\wsl$\Ubuntu` | ✓ | ✓ | ✓ |
+| `\\wsl.localhost` | ✓ | ✓ | |
+| `shell:PicturesLibrary` | ✓ | ✓ | |
+| `shell:MyComputerFolder` (This PC) | ✓ | ✓ | |
+| `shell:ControlPanelFolder` | ✓ | | |
+
+These are results from GitHub's `windows-latest` machine.
+
+- `FILESYSTEM`: the item is a real file or folder, and its name is a Win32 path.
+- `FILESYSANCESTOR`: the item is such a folder, or has one somewhere below it.
+  Libraries and *This PC* are like this: you can browse through them to files,
+  but they have no path of their own.
+- A dialog with [`FOS_FORCEFILESYSTEM`](https://learn.microsoft.com/windows/win32/api/shobjidl_core/ne-shobjidl_core-_fileopendialogoptions)
+  returns only items with `FILESYSTEM`. If your application needs a path, set
+  this option.
+
+## License
+
+[MIT](LICENSE)
